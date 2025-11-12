@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LiDAR Collision Prevention System - Demo</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .header {
+            background: linear-gradient(to right, #1a1a1a, #2a2a2a);
+            padding: 1rem;
+            border-bottom: 2px solid #06b6d4;
+            box-shadow: 0 4px 20px rgba(6, 182, 212, 0.3);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+            background: #06b6d4;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(6, 182, 212, 0.5);
+        }
+
+        .title h1 {
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .title p {
+            font-size: 14px;
+            color: #06b6d4;
+        }
+
+        .pause-btn {
+            padding: 12px 32px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .pause-btn.paused {
+            background: #10b981;
+            color: white;
+        }
+
+        .pause-btn.paused:hover {
+            background: #059669;
+        }
+
+        .pause-btn.running {
+            background: #ef4444;
+            color: white;
+        }
+
+        .pause-btn.running:hover {
+            background: #dc2626;
+        }
+
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .scene-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #three-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        .overlay {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #06b6d4;
+            border-radius: 12px;
+            padding: 1.25rem;
+            box-shadow: 0 8px 32px rgba(6, 182, 212, 0.3);
+        }
+
+        .system-stats {
+            top: 24px;
+            left: 24px;
+            min-width: 280px;
+            max-width: 320px;
+        }
+
+        .overlay-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #06b6d4;
+        }
+
+        .overlay-header h3 {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 0.75rem 0;
+        }
+
+        .stat-label {
+            color: #d1d5db;
+            font-weight: 500;
+        }
+
+        .stat-value {
+            color: #06b6d4;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .risk-badge {
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .risk-low { background: #10b981; color: white; }
+        .risk-medium { background: #eab308; color: black; }
+        .risk-high { background: #f97316; color: white; }
+        .risk-critical { background: #ef4444; color: white; }
+
+        .warnings-container {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            width: 320px;
+            max-width: 320px;
+            max-height: calc(100vh - 180px);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 4px;
+        }
+
+        .warning {
+            background: rgba(0, 0, 0, 0.95);
+            border: 2px solid;
+            border-radius: 12px;
+            padding: 1rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        .warning-critical {
+            border-color: #ef4444;
+            background: rgba(127, 29, 29, 0.95);
+            animation: pulse 2s infinite;
+        }
+
+        .warning-high {
+            border-color: #f97316;
+            background: rgba(154, 52, 18, 0.95);
+        }
+
+        .warning-medium {
+            border-color: #eab308;
+            background: rgba(113, 63, 18, 0.95);
+        }
+
+        .warning-safe {
+            border-color: #10b981;
+            background: rgba(6, 78, 59, 0.95);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .warning-header {
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 8px;
+        }
+
+        .warning-message {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+
+        .warning-distance {
+            font-size: 11px;
+            color: #d1d5db;
+        }
+
+        .sidebar {
+            width: 384px;
+            background: #111827;
+            border-left: 2px solid #06b6d4;
+            display: flex;
+            flex-direction: column;
+            max-height: 100%;
+            overflow: hidden;
+        }
+
+        .sidebar-header {
+            padding: 1.25rem;
+            border-bottom: 1px solid #374151;
+            background: #1f2937;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header h3 {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .vehicles-list {
+            flex: 1;
+            padding: 1rem;
+            padding-bottom: 2rem;
+            overflow-y: auto;
+            overflow-x: hidden;
+            min-height: 0;
+        }
+
+        .no-vehicles {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: #6b7280;
+        }
+
+        .no-vehicles-icon {
+            font-size: 64px;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        .vehicle-card {
+            background: #1f2937;
+            border: 2px solid #374151;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .vehicle-card.critical { border-color: #ef4444; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); }
+        .vehicle-card.high { border-color: #f97316; box-shadow: 0 4px 12px rgba(249, 115, 22, 0.3); }
+        .vehicle-card.medium { border-color: #eab308; box-shadow: 0 4px 12px rgba(234, 179, 8, 0.3); }
+
+        .vehicle-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.75rem;
+        }
+
+        .vehicle-id {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .vehicle-label {
+            color: #9ca3af;
+            font-size: 12px;
+            margin-left: 8px;
+        }
+
+        .vehicle-stat {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            font-size: 14px;
+        }
+
+        .vehicle-stat-label {
+            color: #9ca3af;
+        }
+
+        .vehicle-stat-value {
+            color: #06b6d4;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+        }
+
+        .vehicle-risk-row {
+            border-top: 1px solid #374151;
+            padding-top: 8px;
+            margin-top: 8px;
+        }
+
+        .vehicle-probability {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .prob-high { color: #ef4444; }
+        .prob-medium { color: #f97316; }
+        .prob-low { color: #10b981; }
+
+        .features {
+            padding: 1.25rem;
+            background: #1f2937;
+            border-top: 2px solid #06b6d4;
+            flex-shrink: 0;
+            max-height: 280px;
+            overflow-y: auto;
+        }
+
+        .features h4 {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 1rem;
+        }
+
+        .feature-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 0.75rem;
+            font-size: 14px;
+            color: #d1d5db;
+        }
+
+        .feature-bullet {
+            color: #06b6d4;
+            font-size: 18px;
+        }
+
+        .feature-item strong {
+            color: #fff;
+        }
+
+        /* Custom scrollbar styling */
+        .vehicles-list::-webkit-scrollbar,
+        .features::-webkit-scrollbar,
+        .warnings-container::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .vehicles-list::-webkit-scrollbar-track,
+        .features::-webkit-scrollbar-track,
+        .warnings-container::-webkit-scrollbar-track {
+            background: #1f2937;
+            border-radius: 4px;
+        }
+
+        .vehicles-list::-webkit-scrollbar-thumb,
+        .features::-webkit-scrollbar-thumb,
+        .warnings-container::-webkit-scrollbar-thumb {
+            background: #06b6d4;
+            border-radius: 4px;
+        }
+
+        .vehicles-list::-webkit-scrollbar-thumb:hover,
+        .features::-webkit-scrollbar-thumb:hover,
+        .warnings-container::-webkit-scrollbar-thumb:hover {
+            background: #0891b2;
+        }
+
+        /* Ensure no content is cut off */
+        .vehicle-card:last-child {
+            margin-bottom: 0.5rem;
+        }
+
+        .no-vehicles {
+            margin: auto;
+        }
+
+        /* Scroll indicator fade effect */
+        .vehicles-list::after {
+            content: '';
+            position: sticky;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 20px;
+            background: linear-gradient(transparent, #111827);
+            pointer-events: none;
+        }
+
+        .features h4 {
+            position: sticky;
+            top: 0;
+            background: #1f2937;
+            z-index: 1;
+            margin: -1.25rem -1.25rem 1rem -1.25rem;
+            padding: 1.25rem;
+            border-bottom: 1px solid #374151;
+        }
+
+        /* Ensure proper spacing for all overlays */
+        @media (max-height: 768px) {
+            .system-stats {
+                max-width: 260px;
+                padding: 1rem;
+            }
+            
+            .warnings-container {
+                width: 280px;
+                max-width: 280px;
+            }
+            
+            .features {
+                max-height: 220px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="header-left">
+                <div class="logo">🛡️</div>
+                <div class="title">
+                    <h1>LiDAR Collision Prevention System</h1>
+                    <p>Preventing 15% of Blind Spot Lane-Change Collisions</p>
+                </div>
+            </div>
+            <button id="pauseBtn" class="pause-btn running">⏸ PAUSE</button>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- 3D Scene -->
+            <div class="scene-container">
+                <div id="three-canvas"></div>
+
+                <!-- System Stats Overlay -->
+                <div class="overlay system-stats">
+                    <div class="overlay-header">
+                        <span style="font-size: 20px;">📊</span>
+                        <h3>System Status</h3>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Scans/Second:</span>
+                        <span class="stat-value" id="scansPerSecond">0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Vehicles Tracked:</span>
+                        <span class="stat-value" id="vehiclesTracked">0</span>
+                    </div>
+                    <div class="stat-row" style="padding-top: 8px; border-top: 1px solid #374151;">
+                        <span class="stat-label">Threat Level:</span>
+                        <span class="risk-badge risk-low" id="threatLevel">LOW</span>
+                    </div>
+                </div>
+
+                <!-- Warnings -->
+                <div class="warnings-container" id="warningsContainer"></div>
+            </div>
+
+            <!-- Sidebar -->
+            <div class="sidebar">
+                <div class="sidebar-header">
+                    <h3>⚡ Detected Vehicles</h3>
+                </div>
+                <div class="vehicles-list" id="vehiclesList">
+                    <div class="no-vehicles">
+                        <div class="no-vehicles-icon">👁️</div>
+                        <p style="font-size: 18px; font-weight: 500;">No vehicles in detection range</p>
+                        <p style="font-size: 14px; margin-top: 8px;">LiDAR scanning active...</p>
+                    </div>
+                </div>
+                <div class="features">
+                    <h4>🛡️ Key Features</h4>
+                    <div class="feature-item">
+                        <span class="feature-bullet">•</span>
+                        <span><strong>360° Coverage:</strong> LiDAR scanning at 85-100 scans/second</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-bullet">•</span>
+                        <span><strong>Speed Analysis:</strong> Real-time velocity tracking of all vehicles</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-bullet">•</span>
+                        <span><strong>Blind Spot Detection:</strong> Prevents 15% of lane-change collisions</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-bullet">•</span>
+                        <span><strong>Risk Prediction:</strong> AI-powered collision probability calculations</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-bullet">•</span>
+                        <span><strong>Multi-Vehicle Tracking:</strong> Simultaneous monitoring of 5+ vehicles</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let isPaused = false;
+        let warnings = [];
+        let detectedVehicles = [];
+
+        // Setup Three.js scene
+        const container = document.getElementById('three-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a0a);
+        scene.fog = new THREE.Fog(0x0a0a0a, 50, 200);
+
+        const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
+        camera.position.set(0, 18, 30);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(10, 20, 10);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+
+        // Road
+        const road = new THREE.Mesh(
+            new THREE.PlaneGeometry(18, 100),
+            new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 })
+        );
+        road.rotation.x = -Math.PI / 2;
+        road.receiveShadow = true;
+        scene.add(road);
+
+        // Shoulders
+        const shoulderLeft = new THREE.Mesh(
+            new THREE.PlaneGeometry(2, 100),
+            new THREE.MeshStandardMaterial({ color: 0x2a2a2a })
+        );
+        shoulderLeft.rotation.x = -Math.PI / 2;
+        shoulderLeft.position.x = -10;
+        scene.add(shoulderLeft);
+
+        const shoulderRight = new THREE.Mesh(
+            new THREE.PlaneGeometry(2, 100),
+            new THREE.MeshStandardMaterial({ color: 0x2a2a2a })
+        );
+        shoulderRight.rotation.x = -Math.PI / 2;
+        shoulderRight.position.x = 10;
+        scene.add(shoulderRight);
+
+        // Lane markings
+        for (let i = -45; i < 45; i += 8) {
+            const lineGeometry = new THREE.BoxGeometry(0.3, 0.1, 3);
+            const lineMaterial = new THREE.MeshStandardMaterial({ color: 0xffff00 });
+            
+            const centerLine = new THREE.Mesh(lineGeometry, lineMaterial);
+            centerLine.position.set(0, 0.05, i);
+            scene.add(centerLine);
+            
+            const leftLine = new THREE.Mesh(lineGeometry, lineMaterial.clone());
+            leftLine.position.set(-5, 0.05, i);
+            scene.add(leftLine);
+            
+            const rightLine = new THREE.Mesh(lineGeometry, lineMaterial.clone());
+            rightLine.position.set(5, 0.05, i);
+            scene.add(rightLine);
+        }
+
+        // Edge lines
+        const edgeLineMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff });
+        for (let i = -50; i < 50; i += 5) {
+            const leftEdge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 4), edgeLineMaterial);
+            leftEdge.position.set(-9, 0.05, i);
+            scene.add(leftEdge);
+            
+            const rightEdge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 4), edgeLineMaterial.clone());
+            rightEdge.position.set(9, 0.05, i);
+            scene.add(rightEdge);
+        }
+
+        // Player vehicle
+        const playerCar = new THREE.Mesh(
+            new THREE.BoxGeometry(2.2, 1.8, 4.5),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x00ff88,
+                metalness: 0.7,
+                roughness: 0.3,
+                emissive: 0x00ff88,
+                emissiveIntensity: 0.2
+            })
+        );
+        playerCar.position.set(0, 0.9, 0);
+        playerCar.castShadow = true;
+        scene.add(playerCar);
+
+        const playerLight = new THREE.PointLight(0x00ff88, 1, 10);
+        playerLight.position.set(0, 3, 0);
+        scene.add(playerLight);
+
+        // LiDAR sensor
+        const lidarGroup = new THREE.Group();
+        const lidarCore = new THREE.Mesh(
+            new THREE.SphereGeometry(0.35, 16, 16),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x00ffff, 
+                emissive: 0x00ffff, 
+                emissiveIntensity: 0.8,
+                metalness: 0.8
+            })
+        );
+        lidarCore.position.set(0, 2.5, 0);
+        lidarGroup.add(lidarCore);
+
+        const lidarMount = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.2, 0.3, 0.5, 8),
+            new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8 })
+        );
+        lidarMount.position.set(0, 2.0, 0);
+        lidarGroup.add(lidarMount);
+        scene.add(lidarGroup);
+
+        // Other vehicles
+        const vehicles = [];
+        const vehicleData = [
+            { lane: -6.5, speed: 0.16, color: 0xff3333, startZ: -40, dangerous: true, label: 'Speeding' },
+            { lane: 6.5, speed: 0.09, color: 0x3333ff, startZ: -48, dangerous: false, label: 'Safe' },
+            { lane: -6.5, speed: 0.11, color: 0xffaa00, startZ: 25, dangerous: false, label: 'Normal' },
+            { lane: 6.5, speed: 0.19, color: 0xff33ff, startZ: 35, dangerous: true, label: 'Critical' },
+            { lane: -2.5, speed: 0.06, color: 0x888888, startZ: -22, dangerous: false, label: 'Slow' }
+        ];
+
+        vehicleData.forEach((data, index) => {
+            const car = new THREE.Mesh(
+                new THREE.BoxGeometry(2, 1.5, 4),
+                new THREE.MeshStandardMaterial({ 
+                    color: data.color,
+                    metalness: 0.6,
+                    roughness: 0.4
+                })
+            );
+            car.position.set(data.lane, 0.75, data.startZ);
+            car.castShadow = true;
+            scene.add(car);
+
+            const zone = new THREE.Mesh(
+                new THREE.CylinderGeometry(4, 4, 0.15, 32),
+                new THREE.MeshBasicMaterial({ 
+                    color: data.dangerous ? 0xff0000 : 0x00ff00,
+                    transparent: true,
+                    opacity: 0
+                })
+            );
+            zone.position.set(data.lane, 0.05, data.startZ);
+            scene.add(zone);
+
+            vehicles.push({ 
+                mesh: car, 
+                zone: zone,
+                speed: data.speed, 
+                lane: data.lane,
+                dangerous: data.dangerous,
+                id: index,
+                label: data.label
+            });
+        });
+
+        // LiDAR scan lines
+        const scanLines = [];
+        for (let i = 0; i < 24; i++) {
+            const angle = (i / 24) * Math.PI * 2;
+            const points = [
+                new THREE.Vector3(0, 2.5, 0),
+                new THREE.Vector3(Math.cos(angle) * 35, 2.5, Math.sin(angle) * 35)
+            ];
+            
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ 
+                color: 0x00ffff,
+                transparent: true,
+                opacity: 0.4
+            });
+            const line = new THREE.Line(geometry, material);
+            scene.add(line);
+            scanLines.push(line);
+        }
+
+        // Animation variables
+        let scanRotation = 0;
+        let scanCount = 0;
+        const clock = new THREE.Clock();
+
+        // Update UI functions
+        function updateWarnings() {
+            const container = document.getElementById('warningsContainer');
+            
+            if (warnings.length === 0) {
+                container.innerHTML = `
+                    <div class="warning warning-safe">
+                        <div class="warning-header" style="color: #6ee7b7;">✓ ALL CLEAR</div>
+                        <div class="warning-message">No Threats Detected</div>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = warnings.map(warning => {
+                    const typeClass = warning.severity === 'CRITICAL' ? 'warning-critical' :
+                                     warning.severity === 'HIGH' ? 'warning-high' : 'warning-medium';
+                    const color = warning.severity === 'CRITICAL' ? '#fca5a5' :
+                                 warning.severity === 'HIGH' ? '#fdba74' : '#fde047';
+                    
+                    return `
+                        <div class="warning ${typeClass}">
+                            <div class="warning-header" style="color: ${color};">⚠ ${warning.type}</div>
+                            <div class="warning-message">${warning.message}</div>
+                            <div class="warning-distance">Distance: ${warning.distance}m</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function updateVehiclesList() {
+            const container = document.getElementById('vehiclesList');
+            
+            if (detectedVehicles.length === 0) {
+                container.innerHTML = `
+                    <div class="no-vehicles">
+                        <div class="no-vehicles-icon">👁️</div>
+                        <p style="font-size: 18px; font-weight: 500;">No vehicles in detection range</p>
+                        <p style="font-size: 14px; margin-top: 8px;">LiDAR scanning active...</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = detectedVehicles.map(vehicle => {
+                    const cardClass = vehicle.risk === 'CRITICAL' ? 'critical' :
+                                     vehicle.risk === 'HIGH' ? 'high' :
+                                     vehicle.risk === 'MEDIUM' ? 'medium' : '';
+                    const badgeClass = vehicle.risk === 'CRITICAL' ? 'risk-critical' :
+                                      vehicle.risk === 'HIGH' ? 'risk-high' :
+                                      vehicle.risk === 'MEDIUM' ? 'risk-medium' : 'risk-low';
+                    const probClass = vehicle.probability > 70 ? 'prob-high' :
+                                     vehicle.probability > 40 ? 'prob-medium' : 'prob-low';
+                    
+                    return `
+                        <div class="vehicle-card ${cardClass}">
+                            <div class="vehicle-header">
+                                <div>
+                                    <span class="vehicle-id">Vehicle #${vehicle.id + 1}</span>
+                                    <span class="vehicle-label">(${vehicle.label})</span>
+                                </div>
+                                <span class="risk-badge ${badgeClass}">${vehicle.risk}</span>
+                            </div>
+                            <div class="vehicle-stat">
+                                <span class="vehicle-stat-label">Distance:</span>
+                                <span class="vehicle-stat-value">${vehicle.distance} meters</span>
+                            </div>
+                            <div class="vehicle-stat">
+                                <span class="vehicle-stat-label">Speed:</span>
+                                <span class="vehicle-stat-value">${vehicle.speed} km/h</span>
+                            </div>
+                            <div class="vehicle-stat">
+                                <span class="vehicle-stat-label">Lane Position:</span>
+                                <span class="vehicle-stat-value">${vehicle.position}</span>
+                            </div>
+                            <div class="vehicle-stat vehicle-risk-row">
+                                <span class="vehicle-stat-label">Collision Risk:</span>
+                                <span class="vehicle-probability ${probClass}">${vehicle.probability}%</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function updateSystemStats(scans, tracked, risk) {
+            document.getElementById('scansPerSecond').textContent = scans;
+            document.getElementById('vehiclesTracked').textContent = tracked;
+            
+            const threatBadge = document.getElementById('threatLevel');
+            threatBadge.textContent = risk;
+            threatBadge.className = 'risk-badge ' + 
+                (risk === 'CRITICAL' ? 'risk-critical' :
+                 risk === 'HIGH' ? 'risk-high' :
+                 risk === 'MEDIUM' ? 'risk-medium' : 'risk-low');
+        }
+
+        // Animation loop
+        function animate() {
+            if (!isPaused) {
+                const delta = clock.getDelta();
+                scanRotation += delta * 2.5;
+                scanCount += delta * 15;
+
+                lidarGroup.rotation.y = scanRotation;
+
+                scanLines.forEach((line, i) => {
+                    const angle = (i / 24) * Math.PI * 2 + scanRotation;
+                    const positions = line.geometry.attributes.position.array;
+                    positions[3] = Math.cos(angle) * 35;
+                    positions[5] = Math.sin(angle) * 35;
+                    line.geometry.attributes.position.needsUpdate = true;
+                    line.material.opacity = 0.2 + Math.sin(scanRotation * 3 + i) * 0.15;
+                });
+
+                detectedVehicles = [];
+                warnings = [];
+                let highestRisk = 'LOW';
+
+                vehicles.forEach((vehicle) => {
+                    vehicle.mesh.position.z += vehicle.speed;
+                    vehicle.zone.position.z = vehicle.mesh.position.z;
+
+                    if (vehicle.mesh.position.z > 55) {
+                        vehicle.mesh.position.z = -55;
+                        vehicle.zone.position.z = -55;
+                    }
+
+                    const distance = Math.abs(vehicle.mesh.position.z - playerCar.position.z);
+                    const lateralDistance = Math.abs(vehicle.mesh.position.x - playerCar.position.x);
+                    
+                    if (distance < 25) {
+                        const speedKmh = (vehicle.speed * 180).toFixed(0);
+                        const isBlindSpot = lateralDistance > 3 && lateralDistance < 8 && distance < 10;
+                        const isFrontCollision = distance < 15 && lateralDistance < 4;
+                        
+                        vehicle.zone.material.opacity = Math.min(0.4, 1 - distance / 25);
+
+                        let riskLevel = 'LOW';
+                        let probability = Math.round((1 - distance / 25) * 100);
+
+                        if (vehicle.dangerous && distance < 18) {
+                            riskLevel = 'CRITICAL';
+                            highestRisk = 'CRITICAL';
+                            probability = Math.min(98, probability + 35);
+                        } else if (distance < 12 || isBlindSpot) {
+                            riskLevel = 'HIGH';
+                            if (highestRisk !== 'CRITICAL') highestRisk = 'HIGH';
+                            probability = Math.min(92, probability + 25);
+                        } else if (distance < 18) {
+                            riskLevel = 'MEDIUM';
+                            if (highestRisk === 'LOW') highestRisk = 'MEDIUM';
+                            probability = Math.min(85, probability + 15);
+                        }
+
+                        detectedVehicles.push({
+                            id: vehicle.id,
+                            distance: distance.toFixed(1),
+                            speed: speedKmh,
+                            position: lateralDistance < 3 ? 'CENTER' : vehicle.lane < 0 ? 'LEFT' : 'RIGHT',
+                            risk: riskLevel,
+                            probability: probability,
+                            label: vehicle.label
+                        });
+
+                        if (isBlindSpot) {
+                            warnings.push({
+                                type: 'BLIND SPOT',
+                                message: `Vehicle in ${vehicle.lane < 0 ? 'LEFT' : 'RIGHT'} blind spot`,
+                                severity: 'HIGH',
+                                distance: distance.toFixed(1)
+                            });
+                        }
+
+                        if (isFrontCollision && vehicle.dangerous) {
+                            warnings.push({
+                                type: 'COLLISION',
+                                message: `IMMINENT COLLISION - ${distance.toFixed(1)}m ahead`,
+                                severity: 'CRITICAL',
+                                distance: distance.toFixed(1)
+                            });
+                        }
+
+                        if (vehicle.speed > 0.15 && distance < 20) {
+                            warnings.push({
+                                type: 'HIGH SPEED',
+                                message: `Fast vehicle approaching at ${speedKmh} km/h`,
+                                severity: riskLevel,
+                                distance: distance.toFixed(1)
+                            });
+                        }
+                    } else {
+                        vehicle.zone.material.opacity = 0;
+                    }
+                });
+
+                warnings.sort((a, b) => {
+                    const order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
+                    return order[a.severity] - order[b.severity];
+                });
+                warnings = warnings.slice(0, 3);
+
+                updateSystemStats(
+                    Math.floor((scanCount % 100) + 85),
+                    detectedVehicles.length,
+                    highestRisk
+                );
+                updateWarnings();
+                updateVehiclesList();
+            }
+
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+
+        // Pause button
+        document.getElementById('pauseBtn').addEventListener('click', function() {
+            isPaused = !isPaused;
+            this.textContent = isPaused ? '▶ RESUME' : '⏸ PAUSE';
+            this.className = isPaused ? 'pause-btn paused' : 'pause-btn running';
+            if (isPaused) {
+                clock.stop();
+            } else {
+                clock.start();
+            }
+        });
+
+        // Handle resize
+        window.addEventListener('resize', function() {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>
